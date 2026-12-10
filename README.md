@@ -1,24 +1,24 @@
 # flowdag
 
-[![CI](https://github.com/jian-hong/flowdag/actions/workflows/ci.yml/badge.svg)](https://github.com/jian-hong/flowdag/actions/workflows/ci.yml)
-
 A minimal agent orchestrator that turns a natural-language task into a small execution DAG and runs it with evidence.
-
-`flowdag` separates **planning**, **deterministic execution**, and **grounded synthesis**. Every step in a plan (`tool`, `transform`, `llm`) writes a content-hashed artifact to disk, and the final answer must cite valid upstream data artifacts (`[art:<step_id>]`) or explicitly abstain without inventing numbers.
 
 ![flowdag terminal demo](assets/demo.gif)
 
-## Features
+[![CI](https://github.com/jian-hong/flowdag/actions/workflows/ci.yml/badge.svg)](https://github.com/jian-hong/flowdag/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-- **Task -> Typed DAG Plan**: Rule-based offline planner out of the box, plus an optional OpenAI-compatible `LLMPlanner` producing validated JSON plans of `tool`, `transform`, and `llm` steps.
-- **Topological Runner**: Cycle detection with exact cycle paths, deterministic Kahn topological ordering, per-step timeouts, and transient error retries.
-- **Evidence or Abstain**: Every step writes `<run_dir>/artifacts/<step_id>.json` with a SHA-256 digest. Non-abstained answers must cite succeeded upstream `tool`/`transform` artifacts and pass numeric grounding checks against cited payloads.
-- **Shell-Safe Tool Registry**: Workspace-confined `file_read`, SSRF-guarded `http_get` (stdlib `urllib`, no shell calls), and an AST-allowlisted `python_eval` expression sandbox stub.
-- **Human-Editable JSON Plans**: Export a plan with `flowdag plan`, edit steps/retries/timeouts in JSON, validate with `flowdag validate`, and execute with `flowdag run --plan`.
+**Author:** Jian Hong (Gerald) Oo
 
-## Install
+## Why
 
-Requires Python 3.11+.
+Many agent frameworks optimize for demo fluency: they chain LLM calls and return plausible prose even when upstream tools never ran or failed silently. That is risky for data and ops workflows where numbers must match machine-readable outputs.
+
+`flowdag` keeps a hard separation between **planning**, **deterministic step execution**, and **grounded synthesis**. Each `tool` or `transform` step writes a content-hashed JSON artifact, and the final answer must cite succeeded upstream artifacts as `[art:<step_id>]` or explicitly **abstain** instead of inventing values.
+
+## 60-second quickstart
+
+Copy-paste from a fresh clone (no API keys; uses the bundled `examples/sales.csv`):
 
 ```bash
 git clone https://github.com/jian-hong/flowdag.git
@@ -26,104 +26,129 @@ cd flowdag
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-```
 
-## Quickstart
-
-Run the offline CSV summary + SVG chart workflow directly from natural language (no API keys required):
-
-```bash
 flowdag run "summarize this CSV and plot a chart"
-```
 
-Inspect, edit, and validate a JSON execution plan before running it:
-
-```bash
-# 1. Generate a human-editable JSON plan
 flowdag plan "summarize examples/sales.csv and plot a chart" -o my_plan.json
-
-# 2. Validate schema, dependencies, and DAG acyclicity (prints Mermaid graph)
 flowdag validate my_plan.json
-
-# 3. Execute the validated plan and store artifacts in ./my_run
 flowdag run --plan my_plan.json --out-dir ./my_run
 ```
 
-When a task lacks supporting evidence artifacts, `flowdag` abstains instead of guessing:
+CI runs the same commands via [`scripts/smoke_readme_quickstart.sh`](scripts/smoke_readme_quickstart.sh).
+
+Optional LLM planner or synthesizer (still enforces citations and numeric grounding when enabled):
 
 ```bash
-flowdag run "predict global lithium spot prices in 2035"
-# Final Answer: ABSTAINED -- Insufficient evidence: no upstream tool or transform artifacts available.
-```
-
-### Optional LLM Planner & Synthesizer
-
-By default, `flowdag` uses `RuleBasedPlanner` and deterministic grounded synthesis so CI and local runs work 100% offline. To enable an OpenAI-compatible model while keeping the same DAG validation and numeric evidence checks:
-
-```bash
-export FLOWDAG_LLM_API_KEY="your-api-key"
-export FLOWDAG_LLM_BASE_URL="https://api.openai.com/v1"   # optional
-export FLOWDAG_LLM_MODEL="gpt-4o-mini"                    # optional
+export FLOWDAG_LLM_API_KEY="your-api-key"   # never commit this
 flowdag run "summarize examples/sales.csv and plot a chart"
 ```
 
-## Demo: Grounded CSV Summary + Chart
+## Features
 
-Given [`examples/sales.csv`](examples/sales.csv):
+- **Typed DAG plans**: Human-editable JSON with `tool`, `transform`, and `llm` steps; validated for missing deps and cycles before execution.
+- **Topological runner**: Per-step timeouts, transient retries, skipped downstream steps on failure, and `run.json` manifests under `<run_dir>/`.
+- **Evidence or abstain**: SHA-256 artifact files per step plus citation and numeric grounding checks on the final answer.
+- **Shell-safe tools**: Workspace-confined `file_read`, SSRF-guarded `http_get`, AST-allowlisted `python_eval` expression stub (no shell, no `eval()`).
+- **Offline by default**: Rule-based planner and deterministic grounded synthesis with zero API keys (CI and quickstart).
+- **Plan lint + exports**: Static limits on depth, fan-out, and step count; Mermaid (`plan_to_mermaid`) and Graphviz DOT (`plan_to_dot`) exporters.
 
-```csv
-quarter,revenue_usd,orders
-2026-Q1,42000,310
-2026-Q2,47500,345
-2026-Q3,51000,370
-2026-Q4,58000,415
-```
-
-Running `flowdag run --plan examples/csv_chart_plan.json` prints the Mermaid plan:
+## Architecture
 
 ```mermaid
-flowchart TD
-    read_csv["read_csv (tool: file_read)"]
-    profile_csv{{"profile_csv (transform: csv_summary)"}}
-    plot_chart{{"plot_chart (transform: svg_bar_chart)"}}
-    draft_answer(["draft_answer (llm)"])
-    read_csv --> profile_csv
-    profile_csv --> plot_chart
-    profile_csv --> draft_answer
-    plot_chart --> draft_answer
+flowchart LR
+    subgraph inputs
+        T[Natural-language task]
+        P[Optional JSON plan]
+    end
+
+    subgraph planner
+        RB[RuleBasedPlanner offline]
+        LLM[LLMPlanner optional]
+        VAL[ExecutionDAG validate]
+        LINT[plan_lint rules]
+    end
+
+    subgraph runner
+        TOPO[Topological executor]
+        TOOLS[Tool registry]
+        TX[Transform registry]
+        ART[ArtifactStore SHA-256 JSON]
+    end
+
+    subgraph output
+        SYN[LLM / grounded synthesizer]
+        GATE[enforce_evidence]
+        ANS[Final answer or abstain]
+    end
+
+    T --> RB
+    T --> LLM
+    P --> VAL
+    RB --> VAL
+    LLM --> VAL
+    VAL --> LINT
+    LINT --> TOPO
+    TOPO --> TOOLS
+    TOPO --> TX
+    TOOLS --> ART
+    TX --> ART
+    ART --> SYN
+    SYN --> GATE
+    GATE --> ANS
 ```
 
-Each step writes a JSON artifact under `<run_dir>/artifacts/`, generates the SVG chart below from the exact parsed rows, and verifies that every number in the final answer (`4`, `3`, `198500`, `49625`, `42000`, `58000`, `1440`, `360`, `310`, `415`) appears in `[art:profile_csv]` or `[art:plot_chart]`:
+## Benchmarks and measured results
 
-![Sample SVG bar chart](assets/sample_chart.svg)
-
-## Python API
-
-```python
-from pathlib import Path
-from flowdag import DAGRunner, RuleBasedPlanner
-
-planner = RuleBasedPlanner(workspace_root=Path("."))
-plan = planner.plan("summarize examples/sales.csv and plot a chart")
-
-runner = DAGRunner(workspace_root=Path("."))
-record = runner.run(plan)
-
-print(record.execution_order)
-print(record.final_answer.answer)
-print(record.final_answer.citations)
-```
-
-## Development & Tests
+Numbers below come from committed benchmark output. Regenerate locally:
 
 ```bash
-ruff check src tests
-ruff format --check src tests
-pytest -v
+python benchmarks/run_benchmarks.py          # writes benchmarks/results/latest.json
+python benchmarks/render_charts.py           # writes assets/benchmark_step_latency.png
+bash scripts/record_demo.sh                  # optional: re-record assets/demo.gif with vhs
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines and [ROADMAP.md](ROADMAP.md) for planned improvements.
+| Metric | Value | Source |
+| --- | ---: | --- |
+| Pytest tests collected | 29 | [`benchmarks/results/latest.json`](benchmarks/results/latest.json) |
+| Line+branch coverage (`flowdag`) | 83.34% | [`benchmarks/results/latest.json`](benchmarks/results/latest.json) |
+| CSV demo plan steps | 4 | [`benchmarks/results/latest.json`](benchmarks/results/latest.json) |
+| CSV demo wall time median | 128.816 ms | [`benchmarks/results/latest.json`](benchmarks/results/latest.json) |
+| CSV demo wall time p95 | 130.62 ms | [`benchmarks/results/latest.json`](benchmarks/results/latest.json) |
+
+**Runner note (latest committed benchmark):** Linux `x86_64`, Python `3.12.3`, recorded `2026-12-10T08:39:48+00:00` in `benchmarks/results/latest.json` (`platform` field).
+
+![Per-step latency from the last benchmark run](assets/benchmark_step_latency.png)
+
+## Comparison (honest, offline-first scope)
+
+| | **flowdag** | **LangGraph** | **CrewAI** | **AutoGen** |
+| --- | --- | --- | --- | --- |
+| Primary artifact | Editable JSON DAG + per-step JSON artifacts | Python graph / state machine | Agent roles + tasks | Multi-agent chat |
+| Default offline path | Yes (rule planner + grounded stub) | Depends on graph design | No (LLM-centric) | No |
+| Built-in abstain + numeric grounding gate | Yes (`enforce_evidence`) | Bring your own | Bring your own | Bring your own |
+| Shell-safe tool boundary | Documented tools, no shell | Bring your own | Tool ecosystem | Tool ecosystem |
+| Best fit | Small evidence-bound workflows you can replay from artifacts | Stateful LangChain apps | Role-based agent teams | Conversational multi-agent setups |
+
+This table compares design intent and defaults, not benchmark winners. Measure your own workload before choosing.
+
+## Roadmap
+
+Tracked in [ROADMAP.md](ROADMAP.md). Open `enhancement` issues (one per backlog item). New contributors should look for [`good first issue`](https://github.com/jian-hong/flowdag/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [`help wanted`](https://github.com/jian-hong/flowdag/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) labels.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
+
+**Good first issue call to action:** pick an open issue labeled `good first issue`, comment that you are working on it, and open a PR with tests. Plan lint knobs, export formats, and additional offline transforms are great entry points.
+
+```bash
+ruff check src tests benchmarks
+mypy src/flowdag
+pytest --cov=flowdag -v
+bash scripts/smoke_readme_quickstart.sh
+python -m build
+```
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) (c) 2026 Jian Hong

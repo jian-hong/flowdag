@@ -1,32 +1,48 @@
 # Contributing to flowdag
 
-Thank you for your interest in improving `flowdag`.
+Thank you for helping improve `flowdag`. **Author credit:** Jian Hong (Gerald) Oo.
 
-## Local Setup
-
-1. Fork and clone the repository.
-2. Create a Python 3.11+ virtual environment and install development dependencies:
+## Local setup
 
 ```bash
+git clone https://github.com/jian-hong/flowdag.git
+cd flowdag
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip "setuptools>=77" wheel
 pip install -e ".[dev]"
 ```
 
-## Quality Checks
-
-All pull requests must pass Ruff and Pytest on the offline execution path without external API keys or paid compute:
+## Required checks
 
 ```bash
-ruff check src tests
-ruff format --check src tests
-pytest -v
+ruff check src tests benchmarks
+ruff format --check src tests benchmarks
+mypy src/flowdag
+pytest --cov=flowdag -v
+bash scripts/smoke_readme_quickstart.sh
+python -m build
 ```
 
-## Design Rules
+Coverage must stay **>= 80%** (`pyproject.toml` `fail_under`).
 
-- **Shell-safe tools only**: Never invoke `subprocess(..., shell=True)`, `os.system`, `eval`, or `exec`. File operations must resolve within `ToolContext.workspace_root`, and network tools must validate URL schemes and block private/loopback addresses by default.
-- **Evidence before prose**: Every step outcome must be persisted via `ArtifactStore`, and non-abstained final answers must cite succeeded upstream `tool` or `transform` artifacts (`[art:<step_id>]`).
-- **Keep dependencies minimal**: Prefer the Python standard library and Pydantic v2 models unless an optional extra is clearly justified.
-- **Tests for failure modes**: Include unit or integration tests covering cycle detection, timeouts, retries, safety boundaries, or abstain behavior whenever changing core execution paths.
+## Design rules
+
+- **Offline first:** CI and README quickstart must pass with zero API keys.
+- **Shell-safe tools:** No `subprocess(..., shell=True)`, `os.system`, `eval`, or `exec` in tool paths.
+- **Evidence before prose:** Non-abstained answers cite succeeded `tool`/`transform` artifacts.
+- **Measured README numbers:** Regenerate [`benchmarks/results/latest.json`](benchmarks/results/latest.json) with `python benchmarks/run_benchmarks.py` when performance or test counts change.
+
+## Good first issues
+
+Look for GitHub issues labeled `good first issue` or `help wanted` (see [ROADMAP.md](ROADMAP.md)). Comment before starting work to avoid duplicate PRs.
+
+## Demo GIF (optional)
+
+```bash
+bash scripts/record_demo.sh   # requires vhs + ttyd; see assets/demo.tape
+```
+
+## Commits
+
+Use meaningful messages. Commits in this repository are authored as **Jian Hong** (`112492415+jian-hong@users.noreply.github.com`).
