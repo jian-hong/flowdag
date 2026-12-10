@@ -45,7 +45,7 @@ def plan_to_dot(
         if results and step.id in results:
             tag = results[step.id].status.value
             status_suffix = f" [{tag}]"
-            style_attrs = _STATUS_ATTR[results[step.id].status]
+            style_attrs = _STATUS_ATTR.get(results[step.id].status, "")
 
         label = _dot_escape(f"{step.id}\\n({detail}){status_suffix}")
         lines.append(f'  {step.id} [label="{label}", shape={shape}{style_attrs}];')

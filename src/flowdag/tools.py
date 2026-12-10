@@ -7,6 +7,7 @@ import csv
 import html
 import io
 import ipaddress
+import json
 import operator
 import socket
 import urllib.parse
@@ -65,7 +66,10 @@ def tool_file_read(params: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
             f"File {raw_path!r} is {size} bytes, exceeding limit of {max_bytes} bytes."
         )
 
-    content = target.read_text(encoding="utf-8")
+    try:
+        content = target.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ToolError(f"File {raw_path!r} is not valid UTF-8 text.") from exc
     return {
         "path": raw_path,
         "size_bytes": size,
@@ -74,7 +78,7 @@ def tool_file_read(params: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     }
 
 
-def _validate_url_target(url: str, allow_private_hosts: bool) -> urllib.parse.ParseResult:
+def validate_http_url_target(url: str, allow_private_hosts: bool) -> urllib.parse.ParseResult:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ToolSafetyError(
@@ -105,18 +109,30 @@ def _validate_url_target(url: str, allow_private_hosts: bool) -> urllib.parse.Pa
     return parsed
 
 
+class _NoHttpRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Disallow automatic redirects so SSRF checks cannot be bypassed via 3xx hops."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise ToolSafetyError(
+            f"HTTP redirect from {req.full_url!r} to {newurl!r} is not allowed."
+        )
+
+
+_HTTP_OPENER = urllib.request.build_opener(_NoHttpRedirectHandler)
+
+
 def tool_http_get(params: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     url = str(params.get("url", "")).strip()
     max_bytes = int(params.get("max_bytes", 500_000))
     timeout_s = float(params.get("timeout_s", 5.0))
-    _validate_url_target(url, allow_private_hosts=ctx.allow_private_hosts)
+    validate_http_url_target(url, allow_private_hosts=ctx.allow_private_hosts)
 
     req = urllib.request.Request(
         url,
         headers={"User-Agent": "flowdag/0.1 (+https://github.com/jian-hong/flowdag)"},
         method="GET",
     )
-    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+    with _HTTP_OPENER.open(req, timeout=timeout_s) as resp:
         raw_bytes = resp.read(max_bytes + 1)
         if len(raw_bytes) > max_bytes:
             raise ToolSafetyError(f"HTTP response from {url!r} exceeded {max_bytes} bytes.")
@@ -273,7 +289,20 @@ def safe_eval_expr(expression: str, variables: dict[str, Any] | None = None) -> 
             return _SAFE_FUNCS[node.func.id](*args)
         raise ToolSafetyError(f"Disallowed AST construct in sandbox: {type(node).__name__}")
 
-    return _eval(tree)
+    value = _eval(tree)
+    if isinstance(value, complex):
+        raise ToolSafetyError("Complex numbers are not supported in sandbox results.")
+    _json_safe_preview(value)
+    return value
+
+
+def _json_safe_preview(value: Any) -> None:
+    try:
+        json.dumps(value)
+    except TypeError as exc:
+        raise ToolSafetyError(
+            f"Sandbox result type {type(value).__name__} is not JSON-serializable."
+        ) from exc
 
 
 def tool_python_eval(params: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -459,6 +488,7 @@ def transform_svg_bar_chart(params: dict[str, Any], ctx: ToolContext) -> dict[st
     title = str(params.get("title") or f"{value_col} by {label_col}")
     svg = _render_bar_chart_svg(title, label_col, value_col, points)
 
+    ctx.artifacts_dir.mkdir(parents=True, exist_ok=True)
     svg_artifact_path = ctx.artifacts_dir / f"{ctx.step_id}.svg"
     svg_artifact_path.write_text(svg, encoding="utf-8")
     extra_files = [str(svg_artifact_path)]

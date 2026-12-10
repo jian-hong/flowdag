@@ -87,6 +87,16 @@ def test_cli_plan_edit_validate_and_run_human_editable_json(
     assert run_payload["final_answer"]["citations"] == ["art:eval_expr"]
 
 
+def test_cli_run_invalid_plan_file_returns_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    missing = tmp_path / "missing.json"
+    rc = main(["run", "--plan", str(missing), "--workspace", str(tmp_path)])
+    assert rc == 1
+    assert "INVALID PLAN" in capsys.readouterr().err
+
+
 def test_cli_validate_rejects_cyclic_json_plan(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

@@ -34,14 +34,14 @@ def plan_to_mermaid(
 
         status_suffix = ""
         if results and step.id in results:
-            tag = _STATUS_TAG[results[step.id].status]
+            tag = _STATUS_TAG.get(results[step.id].status, results[step.id].status.value)
             status_suffix = f" [{tag}]"
 
         label = _escape_mermaid_label(f"{step.id} ({detail}){status_suffix}")
         if step.kind == StepKind.LLM:
             lines.append(f'    {step.id}(["{label}"])')
         elif step.kind == StepKind.TRANSFORM:
-            lines.append(f'    {step.id}{{{{"{label}"}}}}')
+            lines.append(f"    {step.id}{{{{{label}}}}}")
         else:
             lines.append(f'    {step.id}["{label}"]')
 

@@ -115,5 +115,6 @@ def test_mermaid_export_structure_and_status_tags() -> None:
     lines = diagram.splitlines()
     assert lines[0] == "flowchart TD"
     assert any('s1["s1 (tool: file_read) [ok]"]' in line for line in lines)
+    assert any("s2{{s2 (transform: csv_summary)}}" in line for line in lines)
     assert any("s1 --> s2" in line for line in lines)
     assert any("s2 --> s3" in line for line in lines)

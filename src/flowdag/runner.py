@@ -29,6 +29,7 @@ from flowdag.planner import openai_compatible_complete
 from flowdag.tools import (
     Registry,
     ToolContext,
+    ToolError,
     ToolSafetyError,
     UnknownToolError,
     default_tool_registry,
@@ -67,7 +68,7 @@ def grounded_stub_responder(
         out = upstream_outputs[dep_id]
         if "numeric_columns" in out and "row_count" in out:
             row_count = out["row_count"]
-            col_count = out["column_count"]
+            col_count = out.get("column_count", len(out.get("columns", [])))
             metrics_parts: list[str] = []
             for col, stats in out["numeric_columns"].items():
                 metrics_parts.append(
@@ -180,10 +181,12 @@ class DAGRunner:
             allow_private_hosts=self.allow_private_hosts,
         )
         if step.kind == StepKind.TOOL:
-            assert step.tool is not None
+            if not step.tool:
+                raise ToolError(f"Step {step.id!r} is missing a tool name.")
             return self.tools.invoke(step.tool, step.params, ctx)
         if step.kind == StepKind.TRANSFORM:
-            assert step.transform is not None
+            if not step.transform:
+                raise ToolError(f"Step {step.id!r} is missing a transform name.")
             return self.transforms.invoke(step.transform, step.params, ctx)
         response_text = self.llm_responder(step, dep_outputs, artifacts_by_id)
         return {"response": response_text}
@@ -229,7 +232,10 @@ class DAGRunner:
 
         for step in ordered_steps:
             failed_deps = [
-                dep for dep in step.depends_on if results_by_id[dep].status != StepStatus.SUCCEEDED
+                dep
+                for dep in step.depends_on
+                if dep not in results_by_id
+                or results_by_id[dep].status != StepStatus.SUCCEEDED
             ]
             if failed_deps:
                 skip_msg = (

@@ -12,6 +12,7 @@ from typing import Protocol
 
 from flowdag.dag import ExecutionDAG
 from flowdag.models import Plan, StepKind, StepSpec
+from flowdag.tools import ToolSafetyError, validate_http_url_target
 
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+")
 _CSV_PATH_PATTERN = re.compile(r"([A-Za-z0-9_./-]+\.csv)\b", re.IGNORECASE)
@@ -106,6 +107,12 @@ class RuleBasedPlanner:
             return plan
 
         url_match = _URL_PATTERN.search(cleaned)
+        if url_match:
+            url = url_match.group(0).rstrip(".,;)")
+            try:
+                validate_http_url_target(url, allow_private_hosts=False)
+            except ToolSafetyError:
+                url_match = None
         if url_match:
             url = url_match.group(0).rstrip(".,;)")
             plan = Plan(

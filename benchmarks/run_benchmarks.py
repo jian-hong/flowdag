@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import re
 import statistics
@@ -19,8 +20,17 @@ RESULTS_JSON = RESULTS_DIR / "latest.json"
 RUN_MANIFEST = ROOT / "benchmarks" / ".last_run.json"
 
 
+def _offline_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env.pop("FLOWDAG_LLM_API_KEY", None)
+    env.pop("OPENAI_API_KEY", None)
+    return env
+
+
 def _run(cmd: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True)
+    return subprocess.run(
+        cmd, cwd=cwd, check=True, capture_output=True, text=True, env=_offline_env()
+    )
 
 
 def collect_test_count() -> int:

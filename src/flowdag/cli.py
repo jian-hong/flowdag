@@ -77,7 +77,11 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _cmd_run(args: argparse.Namespace) -> int:
     workspace = Path(args.workspace).resolve()
     if args.plan:
-        plan = Plan.from_json(Path(args.plan))
+        try:
+            plan = Plan.from_json(Path(args.plan))
+        except (OSError, ValueError) as exc:
+            print(f"INVALID PLAN: {exc}", file=sys.stderr)
+            return 1
         if args.task:
             plan = plan.model_copy(update={"task": args.task})
     elif args.task:

@@ -64,7 +64,13 @@ class ArtifactStore:
         if not STEP_ID_PATTERN.match(step_id):
             raise ValueError(f"Invalid artifact identifier: {artifact_or_step_id!r}")
         artifact_path = self.artifacts_dir / f"{step_id}.json"
-        return Artifact.model_validate_json(artifact_path.read_text(encoding="utf-8"))
+        if not artifact_path.is_file():
+            raise FileNotFoundError(f"Artifact file not found: {artifact_path}")
+        try:
+            raw = artifact_path.read_text(encoding="utf-8")
+            return Artifact.model_validate_json(raw)
+        except OSError as exc:
+            raise OSError(f"Failed to read artifact {artifact_path}") from exc
 
 
 def extract_citations(text: str) -> list[str]:

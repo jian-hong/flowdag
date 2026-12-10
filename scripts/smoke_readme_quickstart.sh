@@ -8,6 +8,7 @@ cd "$ROOT"
 if [ -x "$ROOT/.venv/bin/flowdag" ]; then
   export PATH="$ROOT/.venv/bin:$PATH"
 fi
+unset FLOWDAG_LLM_API_KEY OPENAI_API_KEY
 if ! command -v flowdag >/dev/null 2>&1; then
   echo "flowdag not found on PATH; run: pip install -e '.[dev]'" >&2
   exit 127

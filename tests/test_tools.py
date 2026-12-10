@@ -49,6 +49,9 @@ def test_python_eval_sandbox_allows_pure_math_and_blocks_escapes() -> None:
     val = safe_eval_expr("round(sum(items) / len(items), 2)", variables={"items": [10, 20, 33]})
     assert val == 21.0
 
+    with pytest.raises(ToolSafetyError, match="Complex numbers"):
+        safe_eval_expr("(-1) ** 0.5")
+
     for unsafe in [
         "__import__('os').system('id')",
         "(1).__class__.__mro__",
@@ -58,6 +61,36 @@ def test_python_eval_sandbox_allows_pure_math_and_blocks_escapes() -> None:
     ]:
         with pytest.raises(ToolSafetyError):
             safe_eval_expr(unsafe)
+
+
+def test_http_get_rejects_http_redirects(tmp_path: Path) -> None:
+    tools = default_tool_registry()
+
+    class _RedirectHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1/evil")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"pwned")
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _RedirectHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{port}/start"
+        with pytest.raises(ToolSafetyError, match="redirect"):
+            tools.invoke("http_get", {"url": url}, _make_ctx(tmp_path, allow_private_hosts=True))
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_http_get_blocks_unsafe_urls_and_fetches_when_allowed(tmp_path: Path) -> None:
