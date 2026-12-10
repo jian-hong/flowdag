@@ -8,8 +8,10 @@ import sys
 from pathlib import Path
 
 from flowdag.dag import DAGValidationError, ExecutionDAG
+from flowdag.graphviz import plan_to_dot
 from flowdag.mermaid import plan_to_mermaid
 from flowdag.models import Plan, StepResult, StepStatus
+from flowdag.plan_lint import lint_plan
 from flowdag.planner import build_default_planner
 from flowdag.runner import DAGRunner
 
@@ -27,7 +29,12 @@ def _cmd_plan(args: argparse.Namespace) -> int:
     planner = build_default_planner(workspace_root=workspace)
     plan = planner.plan(args.task, input_path=args.input)
 
-    output_text = plan_to_mermaid(plan) + "\n" if args.mermaid else plan.to_json(indent=2)
+    if args.dot:
+        output_text = plan_to_dot(plan)
+    elif args.mermaid:
+        output_text = plan_to_mermaid(plan) + "\n"
+    else:
+        output_text = plan.to_json(indent=2)
 
     if args.output:
         out_path = Path(args.output)
@@ -51,7 +58,19 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     print(f"Valid plan for task: {plan.task}")
     print(f"Topological order: {' -> '.join(ordered)}")
+    findings = lint_plan(plan)
+    if findings:
+        print("\nPlan lint findings:", file=sys.stderr)
+        for finding in findings:
+            print(f"  - [{finding.rule}] {finding.message}", file=sys.stderr)
+    if args.dot_out:
+        out_path = Path(args.dot_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(plan_to_dot(plan), encoding="utf-8")
+        print(f"Wrote DOT graph to {out_path}")
     print("\n" + plan_to_mermaid(plan))
+    if findings and args.strict_lint:
+        return 1
     return 0
 
 
@@ -130,11 +149,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("-i", "--input", help="Optional input file path")
     p_plan.add_argument("-o", "--output", help="Write plan to file instead of stdout")
     p_plan.add_argument("--mermaid", action="store_true", help="Print Mermaid flowchart instead")
+    p_plan.add_argument("--dot", action="store_true", help="Print Graphviz DOT instead of JSON")
     p_plan.add_argument("-w", "--workspace", default=".", help="Workspace root directory")
     p_plan.set_defaults(func=_cmd_plan)
 
     p_val = sub.add_parser("validate", help="Validate a JSON plan's schema and DAG acyclicity")
     p_val.add_argument("plan_file", help="Path to JSON plan file")
+    p_val.add_argument(
+        "--strict-lint",
+        action="store_true",
+        help="Exit with status 1 when static plan lint rules fail",
+    )
+    p_val.add_argument(
+        "--dot-out",
+        help="Write Graphviz DOT export for the plan to this path",
+    )
     p_val.set_defaults(func=_cmd_validate)
 
     return parser

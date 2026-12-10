@@ -20,3 +20,8 @@ htmlcov/
 
 .flowdag/
 runs/
+my_plan.json
+my_run/
+coverage.json
+benchmarks/_runs/
+benchmarks/.last_run.json

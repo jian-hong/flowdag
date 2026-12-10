@@ -8,6 +8,7 @@ from flowdag.dag import (
     UnknownDependencyError,
 )
 from flowdag.evidence import ArtifactStore, enforce_evidence, extract_citations
+from flowdag.graphviz import plan_to_dot
 from flowdag.mermaid import plan_to_mermaid
 from flowdag.models import (
     Artifact,
@@ -19,6 +20,7 @@ from flowdag.models import (
     StepSpec,
     StepStatus,
 )
+from flowdag.plan_lint import PlanLintConfig, PlanLintFinding, lint_plan
 from flowdag.planner import LLMPlanner, RuleBasedPlanner, build_default_planner
 from flowdag.runner import DAGRunner, StepTimeoutError
 from flowdag.tools import (
@@ -59,8 +61,12 @@ __all__ = [
     "build_default_planner",
     "default_tool_registry",
     "default_transform_registry",
+    "PlanLintConfig",
+    "PlanLintFinding",
     "enforce_evidence",
     "extract_citations",
+    "lint_plan",
+    "plan_to_dot",
     "plan_to_mermaid",
     "safe_eval_expr",
 ]

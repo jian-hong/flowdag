@@ -268,12 +268,13 @@ class DAGRunner:
             while attempts < max_attempts:
                 attempts += 1
                 try:
-                    raw_output = self._run_step_with_timeout(
-                        lambda s=step: self._execute_once(
-                            s, store, succeeded_outputs, artifacts_by_id
-                        ),
-                        step,
-                    )
+
+                    def _attempt(step_spec: StepSpec = step) -> dict[str, Any]:
+                        return self._execute_once(
+                            step_spec, store, succeeded_outputs, artifacts_by_id
+                        )
+
+                    raw_output = self._run_step_with_timeout(_attempt, step)
                     last_error = None
                     break
                 except (ToolSafetyError, UnknownToolError) as exc:

@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-10T08:39:48+00:00",
+  "command": "/workspace/.venv/bin/python benchmarks/run_benchmarks.py",
+  "runner": {
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "python_version": "3.12.3",
+    "processor": "x86_64",
+    "machine": "x86_64"
+  },
+  "metrics": {
+    "tests_collected": 29,
+    "coverage_percent": 83.34,
+    "csv_demo": {
+      "iterations": 7,
+      "wall_ms_samples": [
+        136.196,
+        130.62,
+        128.816,
+        130.129,
+        128.445,
+        126.589,
+        125.469
+      ],
+      "wall_ms_median": 128.816,
+      "wall_ms_p95": 130.62,
+      "step_durations_ms_last_run": [
+        {
+          "step_id": "read_csv",
+          "duration_ms": 0.72
+        },
+        {
+          "step_id": "profile_csv",
+          "duration_ms": 0.46
+        },
+        {
+          "step_id": "plot_chart",
+          "duration_ms": 1.21
+        },
+        {
+          "step_id": "draft_answer",
+          "duration_ms": 0.45
+        }
+      ],
+      "demo_plan_steps": 4
+    }
+  }
+}
