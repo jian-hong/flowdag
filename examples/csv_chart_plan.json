@@ -1,0 +1,60 @@
+{
+  "version": "1.0",
+  "task": "summarize examples/sales.csv and plot a chart",
+  "steps": [
+    {
+      "id": "read_csv",
+      "kind": "tool",
+      "description": "Read CSV data from examples/sales.csv",
+      "depends_on": [],
+      "tool": "file_read",
+      "params": {
+        "path": "examples/sales.csv"
+      },
+      "retries": 0,
+      "timeout_s": 10.0
+    },
+    {
+      "id": "profile_csv",
+      "kind": "transform",
+      "description": "Compute exact row count and numeric column statistics",
+      "depends_on": [
+        "read_csv"
+      ],
+      "transform": "csv_summary",
+      "params": {
+        "source_step": "read_csv"
+      },
+      "retries": 0,
+      "timeout_s": 10.0
+    },
+    {
+      "id": "plot_chart",
+      "kind": "transform",
+      "description": "Render SVG bar chart from CSV summary statistics",
+      "depends_on": [
+        "profile_csv"
+      ],
+      "transform": "svg_bar_chart",
+      "params": {
+        "source_step": "profile_csv",
+        "title": "Quarterly Revenue (USD)"
+      },
+      "retries": 0,
+      "timeout_s": 10.0
+    },
+    {
+      "id": "draft_answer",
+      "kind": "llm",
+      "description": "Synthesize grounded CSV summary citing upstream artifacts",
+      "depends_on": [
+        "profile_csv",
+        "plot_chart"
+      ],
+      "prompt": "Summarize the CSV metrics and generated chart strictly from upstream artifacts without inventing numbers.",
+      "params": {},
+      "retries": 0,
+      "timeout_s": 10.0
+    }
+  ]
+}

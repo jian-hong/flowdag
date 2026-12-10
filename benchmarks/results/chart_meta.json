@@ -1,0 +1,29 @@
+{
+  "source_results": "benchmarks/results/latest.json",
+  "chart_path": "assets/benchmark_step_latency.png",
+  "generated_at": "2026-12-10T08:39:48+00:00",
+  "runner": {
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "python_version": "3.12.3",
+    "processor": "x86_64",
+    "machine": "x86_64"
+  },
+  "step_durations_ms": [
+    {
+      "step_id": "read_csv",
+      "duration_ms": 0.72
+    },
+    {
+      "step_id": "profile_csv",
+      "duration_ms": 0.46
+    },
+    {
+      "step_id": "plot_chart",
+      "duration_ms": 1.21
+    },
+    {
+      "step_id": "draft_answer",
+      "duration_ms": 0.45
+    }
+  ]
+}
