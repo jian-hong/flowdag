@@ -113,9 +113,7 @@ class _NoHttpRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Disallow automatic redirects so SSRF checks cannot be bypassed via 3xx hops."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
-        raise ToolSafetyError(
-            f"HTTP redirect from {req.full_url!r} to {newurl!r} is not allowed."
-        )
+        raise ToolSafetyError(f"HTTP redirect from {req.full_url!r} to {newurl!r} is not allowed.")
 
 
 _HTTP_OPENER = urllib.request.build_opener(_NoHttpRedirectHandler)

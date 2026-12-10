@@ -234,8 +234,7 @@ class DAGRunner:
             failed_deps = [
                 dep
                 for dep in step.depends_on
-                if dep not in results_by_id
-                or results_by_id[dep].status != StepStatus.SUCCEEDED
+                if dep not in results_by_id or results_by_id[dep].status != StepStatus.SUCCEEDED
             ]
             if failed_deps:
                 skip_msg = (
